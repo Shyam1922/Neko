@@ -2,6 +2,14 @@
 
 A running log of what was chosen, what else was on the table, and why. Newest first.
 
+## 2026-11-29 · "What did we talk about last time?" failed, and Neko denied having memory
+
+Found by the user on the live site, using the landing page's own starter prompt:
+- **"Last time" dead-ended.** The router is told to leave "last time" empty, but the model returned it as a time phrase. Recall found no date in it and, with no topic, answered "I couldn't work out which day 'last time' means." Fixed in code, not the prompt: "last time", "our previous chat", "before" and "previously" now mean the most recent earlier conversation, as does a memory question with neither a day nor a topic. Truly vague phrases ("sometime recently") are still reported as unclear, never guessed. Two eval cases were added for this (r20, r21); hybrid recall@1 is now 97%, router accuracy still 100%.
+- **"I don't retain memory between separate chat sessions."** False for this product. The system prompt never said Neko has memory, so the model fell back on a generic chatbot line. The prompt now states it, forbids denying it, and gives a short accurate explanation of how memory works for when users ask.
+- **"The bottom line:" on every answer.** The prompt said "Lead with the bottom line", and the model printed it as a label. It now asks for the answer in the first sentence, with no label.
+- **Pasting the whole earlier reply.** The rule "quote the user's words exactly" was being applied to Neko's own replies. Neko now quotes the user and summarises itself in a sentence or two.
+
 ## 2026-11-28 · Visual redesign: "Night watch"
 
 Three directions were mocked up on a design canvas; the chosen one is C, Night watch: dark-first and calm. This changed how Neko looks, not what it does: no server, API or behaviour changes, and copy only where the new look needed it.

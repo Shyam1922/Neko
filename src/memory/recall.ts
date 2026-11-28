@@ -49,6 +49,11 @@ const STRONG = 0.5; // a conversation must score this much on the topic to count
 // with weak half-matches; chats that match equally well are all still listed. Chosen from the eval set.
 export const NEAR_BEST = 0.3;
 
+// "Last time", "our previous chat", "what did I ask before?": no day, but an exact referent, the most recent
+// earlier conversation. Vague phrases ("sometime recently") are not this: they stay unresolved, never guessed.
+const MOST_RECENT = /\b(last|previous|latest|most recent)\s+(time|chat|conversation|session|question|one)\b|\bpreviously\b|\b(before|earlier)\s*\??\s*$/i;
+export const meansMostRecent = (phrase: string) => MOST_RECENT.test(phrase.trim());
+
 // Cosine similarity from gemini-embedding-001 (768 dims, query vs document) is mapped onto the same 0..1
 // scale as keyword overlap. Measured on real chats: the same topic in other words scores 0.65-0.68,
 // unrelated topics 0.49-0.60. So 0.55 maps to 0, 0.70 to 1, and STRONG (0.5) falls at a cosine of 0.625.
@@ -117,12 +122,22 @@ export function recall(query: RecallQuery, conversations: Conversation[]): Recal
           .filter((h, _, all) => h.score >= all[0].score - NEAR_BEST)
       : [];
 
+  // The newest earlier conversation, for "what did we talk about last time?" and for a memory question with
+  // neither a day nor a topic ("what did we talk about?").
+  const latest = (): RecallResult => {
+    const c = [...pool].sort((a, b) => b.lastAt.localeCompare(a.lastAt))[0];
+    if (!c) return noRecord({ ...query, phrase: undefined }, []);
+    return matched(hit(c, dayOf(c.lastAt, query.tz), whenLabel(c.lastAt, query.tz)));
+  };
+  if (!query.phrase && !hasTopic) return latest();
+
   let candidates: DayCandidate[] = [];
   let unparsed = false; // a phrase like "when I last asked" that names no day
   if (query.phrase) {
     candidates = resolveTimePhrase(query.phrase, query.now, query.tz);
     if (candidates.length === 0) {
       if (!hasTopic) {
+        if (meansMostRecent(query.phrase)) return latest();
         return { kind: "none", reason: "unparsed_phrase", message: `I couldn't work out which day "${query.phrase}" means.`, nearMatches: [] };
       }
       unparsed = true;

@@ -367,3 +367,11 @@ test("personalisation: what is known carries into a brand-new chat; with nothing
 
 // keep the type import used
 export type _Unused = Conversation;
+
+test("the system prompt says Neko has memory, and never asks for a 'bottom line' label", async () => {
+  const { buildSystemPrompt } = await import("../src/agent/prompt.ts");
+  const p = buildSystemPrompt(NOW, TZ);
+  assert.match(p, /with memory/);
+  assert.match(p, /Never say you don't remember/);
+  assert.doesNotMatch(p, /Lead with the bottom line/);
+});

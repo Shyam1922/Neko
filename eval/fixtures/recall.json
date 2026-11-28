@@ -189,6 +189,20 @@
       "expected": "none",
       "needs": "none",
       "split": "holdout"
+    },
+    {
+      "id": "r20",
+      "text": "What did we talk about last time?",
+      "expected": "trip",
+      "needs": "recency",
+      "split": "dev"
+    },
+    {
+      "id": "r21",
+      "text": "What did I ask you before?",
+      "expected": "trip",
+      "needs": "recency",
+      "split": "dev"
     }
   ]
 }

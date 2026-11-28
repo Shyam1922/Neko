@@ -103,7 +103,7 @@ export function formatDiff(items: DiffItem[], tz: string, omitted = 0, sourceNo:
 
 const DIFF_RULES = [
   "You are reporting a then-versus-now check. Findings below were computed by code from the earlier conversation and today's sources.",
-  "Start with the bottom line. Use the verdicts exactly as given; never upgrade a 'could not verify' into a guess.",
+  "Open with the overall result in one plain sentence (no label such as \"Bottom line:\"). Use the verdicts exactly as given; never upgrade a 'could not verify' into a guess.",
   "Write each item's verdict as its exact uppercase label (CHANGED, UNCHANGED, COULD NOT VERIFY, NO BASELINE) straight after the item name, e.g. \"- Storage rate: UNCHANGED\". The page turns those labels into badges, so use those capitalised words nowhere else.",
   "Say when the earlier values were stated, and say plainly when an earlier value came from your own knowledge rather than a search.",
   "Cite the source of every current value by its number in square brackets, like [2], never as a URL or link. Add no facts that are not in the findings.",
@@ -111,7 +111,7 @@ const DIFF_RULES = [
 
 const MEMORY_RULES = [
   "Answer from the record of the earlier conversation below, and only from it.",
-  "Quote the user's own words exactly as written there. If what they ask about is not in the record, say it is not in the record.",
+  "Quote the user's own words exactly as written there. Summarise your own earlier reply in one or two sentences; never paste it back in full. If what they ask about is not in the record, say it is not in the record.",
 ].join("\n");
 
 /**

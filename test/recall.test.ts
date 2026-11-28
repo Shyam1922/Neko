@@ -160,3 +160,31 @@ test("a list of topic matches keeps only those near the best: a clear winner isn
   const both = recallFn({ topic: "Uganda", now: EVAL_NOW, tz: "Asia/Kolkata" }, twins);
   assert.equal(both.kind === "several" && both.hits.length, 2); // equally good matches are all listed
 });
+
+// ---- "last time": found when the starter prompt "What did we talk about last time?" hit a dead end ------------
+import { meansMostRecent } from "../src/memory/recall.ts";
+
+test("'last time', 'our previous chat' and 'before' mean the most recent earlier conversation", () => {
+  const older = chat("older", "2026-11-03T06:00:00Z", "Postgres hosting: what does Neon cost?");
+  const newest = chat("newest", "2026-11-11T06:00:00Z", "Plan a trip to Goa");
+  for (const phrase of ["last time", "our previous chat", "the last conversation", "what did I ask before?", "previously"]) {
+    const r = recallFn({ phrase, now: EVAL_NOW, tz: "Asia/Kolkata" }, [older, newest]);
+    assert.equal(r.kind === "match" && r.hit.conversationId, "newest", phrase);
+  }
+});
+
+test("a memory question with neither a day nor a topic also means the most recent chat", () => {
+  const r = recallFn({ now: EVAL_NOW, tz: "Asia/Kolkata" }, [chat("only", "2026-11-11T06:00:00Z", "Plan a trip to Goa")]);
+  assert.equal(r.kind, "match");
+  assert.equal(recallFn({ now: EVAL_NOW, tz: "Asia/Kolkata" }, []).kind, "none"); // nothing to recall: still honest
+});
+
+test("vague phrases are still not guessed, and 'last Tuesday' is still a date", () => {
+  for (const p of ["sometime recently", "a while back", "the other week"]) assert.equal(meansMostRecent(p), false, p);
+  assert.equal(meansMostRecent("before"), true);
+  assert.equal(meansMostRecent("beforehand stuff"), false); // whole words only
+  const tuesday = chat("tue", "2026-11-10T06:00:00Z", "gold price");
+  const newer = chat("wed", "2026-11-11T06:00:00Z", "Goa trip");
+  const r = recallFn({ phrase: "last Tuesday", now: EVAL_NOW, tz: "Asia/Kolkata" }, [tuesday, newer]);
+  assert.equal(r.kind === "match" && r.hit.conversationId, "tue");
+});
