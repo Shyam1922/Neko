@@ -86,7 +86,9 @@ export async function migrate(db: Db): Promise<void> {
 export async function openDb(opts: { databaseUrl?: string; dataDir?: string } = {}): Promise<Db> {
   let db: Db;
   if (opts.databaseUrl) {
-    const ssl = /sslmode=(require|verify)/.test(opts.databaseUrl) ? { rejectUnauthorized: false } : undefined;
+    // Hosted Postgres (Neon, Render's external URL) asks for TLS with sslmode=...; verify the server's
+    // certificate, so the connection can't be intercepted. Local Docker Postgres has no sslmode and no TLS.
+    const ssl = /sslmode=(require|verify)/.test(opts.databaseUrl) ? { rejectUnauthorized: true } : undefined;
     db = new PostgresDb(new pg.Pool({ connectionString: opts.databaseUrl, ssl, max: 10 }));
   } else {
     if (opts.dataDir) await mkdir(opts.dataDir, { recursive: true });

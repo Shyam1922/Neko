@@ -232,13 +232,13 @@ In the sidebar, hover a chat to **rename** or **delete** it. Deleting a chat rem
 
 Render builds the Dockerfile and checks `/healthz`. Free web services sleep when idle, so the first visit after a quiet spell takes about a minute; Neon wakes in about a second.
 
-**Moving existing data off Render.** Before the Render database expires, copy it into the new, still-empty Neon database (before Neko first starts against it) with Docker, so no local Postgres is needed. Use Render's *External* connection string:
+**Moving existing data off Render.** Before the Render database expires, copy it into Neon with [scripts/copy-db.ts](scripts/copy-db.ts). It needs no `pg_dump` or Docker: it uses Neko's own database code, copies parents before children, keeps every id, timestamp and vector, and skips rows already in the target, so it is safe to re-run. With the Neon URL as `DATABASE_URL` in `.env`, put Render's *External* connection string in `COPY_FROM` and run:
 
 ```bash
-docker run --rm -e FROM='<render external url>' -e TO='<neon url>' postgres:17 sh -c 'pg_dump --no-owner --no-acl "$FROM" | psql "$TO"'
+npm run copy:db
 ```
 
-Then point the service's `DATABASE_URL` at Neon and delete the Render database.
+Then point the service's `DATABASE_URL` at Neon and delete the Render database. Either side can also be a local embedded database, written `pglite:data/pglite`.
 
 **Protecting the key.** A public demo spends your Gemini quota, so the limits in the table above are on by default. Someone over a limit gets a plain message saying how long to wait, not an error. Request bodies are capped at 100 KB and messages at 8,000 characters.
 

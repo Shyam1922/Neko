@@ -4,3 +4,4 @@ node_modules/
 .claude/
 *.log
 NEKO_ELIP_PLAN.md
+.neon
