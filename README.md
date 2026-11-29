@@ -10,12 +10,13 @@ Designed and built solo by [Shyam](https://github.com/Shyam1922): agent design, 
 
 | | |
 | --- | --- |
-| **Recall** | Finds the past chat you mean by date and by meaning: recall@1 **96%** with embeddings vs **56%** on keywords alone ([evals](#evals)) |
+| **Recall** | Finds the past chat you mean by date and by meaning: recall@1 **97%** with embeddings vs **59%** on keywords alone ([evals](#evals)) |
 | **Grounding** | Every baseline and current value is a verbatim quote, checked by code: **0** invented quotes reached an answer in the eval set |
 | **Agent** | One router call with schema-validated JSON picks chat, web research (MCP search tool), memory, or then-vs-now; invalid output is dropped, not repaired |
-| **Memory** | Per-user profile facts the user can see, edit, undo and delete; secrets, contact details and IDs are never stored |
+| **Watch** | "Watch this" on any researched answer: a daily job re-checks its facts and speaks up only when code finds a real **Changed** ([Watch](#watch)) |
+| **Memory** | Per-user profile facts the user can see, edit, undo and delete, with a switch to turn memory off; secrets, contact details and IDs are never stored |
 | **Backend** | TypeScript on Node, Postgres + pgvector (embedded PGlite locally), anonymous multi-user accounts, rate limits, JSON logs |
-| **Shipped** | Docker image, Render deploy from a one-file blueprint, 144 unit tests (also run against real Postgres), `npm run eval` scorecard |
+| **Shipped** | Docker image, Render deploy from a one-file blueprint, 172 unit tests (also run against real Postgres), `npm run eval` scorecard |
 
 > **You:** Earlier today I asked you about Neon pricing. Has anything changed since then?
 >
@@ -27,9 +28,9 @@ Designed and built solo by [Shyam](https://github.com/Shyam1922): agent design, 
 
 | Metric | What it checks | gemini-3.5-flash-lite |
 | --- | --- | --- |
-| Router accuracy | 39 messages sent down the right path (chat, research, memory, then-vs-now) | 100% |
-| Recall@1, keywords only | 27 memory questions: the right chat first, an honest "no record", or "which one?" when ambiguous | 56% |
-| **Recall@1, hybrid** | the same questions with embeddings added | **96%** (held-out 100%) |
+| Router accuracy | 41 messages sent down the right path (chat, research, memory, then-vs-now) | 100% |
+| Recall@1, keywords only | 29 memory questions: the right chat first, an honest "no record", or "which one?" when ambiguous | 59% |
+| **Recall@1, hybrid** | the same questions with embeddings added | **97%** (dev 95%, held-out 100%) |
 | Verdict accuracy | 8 Changed / Unchanged / Couldn't verify / No baseline verdicts | 100% |
 | Invented quotes reaching the answer | quotes not literally in their source, after code's checks | **0** |
 | Profile facts | right facts saved; passwords, emails, phones, cards, others' facts never saved | 100%, 0 unsafe |
@@ -37,7 +38,7 @@ Designed and built solo by [Shyam](https://github.com/Shyam1922): agent design, 
 
 **A second model.** `gemini-3.5-flash` couldn't be scored on a free key: 50 of its 55 calls failed with Google's "high demand" error, and the 5 that succeeded took a median of 93 seconds per call (flash-lite: 1.0 s). The runner marks such a run invalid rather than reporting its numbers as accuracy; the raw result is in [eval/results](eval/results). For an interactive agent on a free key, flash-lite is the only usable choice measured so far.
 
-Embeddings take recall from 56% to 96%: most of the gain is questions worded differently from the chat ("East Africa" for a Uganda chat). Thresholds were tuned on a dev split and checked on 8 held-out questions written before tuning; how, and what was deliberately *not* tuned, is in [DECISIONS.md](DECISIONS.md). Every case and call is saved in [eval/results](eval/results).
+Embeddings take recall from 59% to 97%: most of the gain is questions worded differently from the chat ("East Africa" for a Uganda chat). Thresholds were tuned on a dev split and checked on 8 held-out questions written before tuning; how, and what was deliberately *not* tuned, is in [DECISIONS.md](DECISIONS.md). Every case and call is saved in [eval/results](eval/results).
 
 ```bash
 npm run eval                                  # the configured model, all suites
@@ -54,6 +55,21 @@ The longer reasoning, with the alternatives rejected, is in [DECISIONS.md](DECIS
 - **Hybrid recall, dates first.** The date filter always runs first and is never overridden by a vector; then a topic scores the stronger of keyword overlap and embedding similarity. Embeddings rescue paraphrases ("East Africa" → the Uganda chat) without letting "close enough" replace "on the day you said".
 - **One database.** Postgres holds users, chats, profile facts and vectors (pgvector), so deleting a chat deletes its vectors through a foreign key and every query filters by user in plain SQL. Locally and in tests the same SQL runs on embedded PGlite.
 - **Measure before tuning.** Held-out eval questions were written before any threshold changed. One known miss was left in rather than bending the threshold to fit it.
+- **Speak up only on real change.** A watch alerts only when code returns **Changed**. "Couldn't verify" is never a change: a source being down is not news.
+- **Enforce in code what the model keeps getting wrong.** When the model kept passing "last time" as a date, the fix went into recall's code, not into a longer prompt.
+
+## Found by testing
+
+Bugs that only showed up once the code met a real database, a real provider or real users. Each fix came with a test or an eval case.
+
+| Symptom | Cause | Fix |
+| --- | --- | --- |
+| A test failed only on real Postgres | A chat deleted while its messages were being embedded broke a foreign key | Lock the surviving rows, skip the deleted ones |
+| Deletes sometimes failed | Deadlock: delete and the embedding indexer took locks in opposite order | One lock order everywhere |
+| First eval run: 27 of 47 calls failed | Free-tier per-minute limit | Pace calls, wait as told, and mark a run with over 10% failed calls invalid |
+| "Couldn't verify" after zero searches | Misnamed tool fields were counted against the search budget | Refused calls don't count; correct field names |
+| "What did we talk about last time?" dead-ended | The model returned "last time" as a date phrase | In code: "last time" means the most recent earlier chat (eval cases r20, r21) |
+| "I don't retain memory between sessions" | The prompt never said Neko has memory | The prompt states it and explains how memory works |
 
 ## What it does
 
@@ -63,11 +79,13 @@ The longer reasoning, with the alternatives rejected, is in [DECISIONS.md](DECIS
 | "Has any of that changed since I asked on Monday?" | Finds that earlier conversation, re-checks each fact, and reports **changed / unchanged / couldn't verify / no baseline**, with sources. If there is no record of that chat, it says so first, then searches what changed on the web since that date. |
 | "Did we ever talk about Uganda?" | Lists every earlier chat that mentions it, with times and your exact words. |
 | "Did we discuss East Africa?" | Finds the Uganda chat even though you never wrote "East Africa": topics are matched by meaning (embeddings) as well as by keywords. |
+| "What did we talk about last time?" | Opens the most recent earlier chat and summarises it. |
 | "No, that's not the one I meant" | Excludes that conversation and tries the next candidate; after a second miss it asks which one you mean. |
+| **Watch this** (under a researched answer) | Re-checks those facts on a schedule and tells you, in the app or by email, only when one really changed. See [Watch](#watch). |
 | "I'm Alex, I'm based in Lisbon and I prefer short answers" | Remembers it, tailors this and every later answer to you, and greets you by name. See [Personalisation](#personalisation). |
 | "What is the capital of France?" | Answers directly. No search, no memory lookup. |
 
-You don't need to read this to find out: the app explains itself. **What can Neko do?** (a link under the input on the landing screen, and the sparkle button in the top bar) lists the features in plain language.
+The app explains itself too: **What can Neko do?** (under the input on the landing screen, and in the top bar) lists the features in plain language, and the landing screen offers starter prompts to try.
 
 ![The "What Neko can do for you" panel, in the dark theme](docs/screenshots/features.jpg)
 
@@ -95,10 +113,14 @@ flowchart LR
   S --> V[Compare in code<br/>changed / unchanged /<br/>couldn't verify / no baseline]
   V --> A
   M -->|several / none| A
-  DB[(Postgres<br/>chats, facts, vectors)] -.-> M
+  DB[(Postgres<br/>chats, facts, vectors,<br/>watches)] -.-> M
+  A -.->|Watch this| W[Watch<br/>verified claims stored]
+  W --> J[Daily job<br/>GitHub Actions]
+  J --> S
+  V -->|watch: Changed only| N[Badge or email]
 ```
 
-The principle: **code is the librarian, the model is the reader.** The model has no memory, so anything that must be exact is done in code: date arithmetic, finding the right conversation, quoting you verbatim, search limits, provenance, and the verdicts. The model only classifies the message, reads old answers into claims, and writes the final reply. Every model output that gates behaviour is validated, and anything that fails verification is dropped, not repaired.
+The principle: **code is the librarian, the model is the reader** (see [Design decisions](#design-decisions)). A scheduled re-check goes through the same search and compare code as a question in the chat, so a watch and a question can't disagree.
 
 **Hybrid recall.** Finding "that chat about laptops" runs in a fixed order. First code resolves the date ("last Tuesday" → the days it could mean) and keeps only chats with a message on those days. Then each chat gets a topic score: the stronger of keyword overlap and closeness in meaning. Meaning comes from [pgvector](https://github.com/pgvector/pgvector): every message is embedded in the background after its turn (768-dimension vectors from `gemini-embedding-001`), and a topic is compared against one user's messages by cosine similarity. Embeddings only *find* candidates. The date filter, the quotes and the verdicts stay exact, in code, and if the embedding model is unavailable recall falls back to keywords instead of failing.
 
@@ -141,7 +163,8 @@ Get a free Gemini key at <https://aistudio.google.com/apikey>. Search needs **no
 
 **Try it:** ask something current, press **New chat**, then ask "has that changed since I asked you earlier?". The sidebar keeps your past chats; open one to continue it.
 
-### Configuration
+<details>
+<summary><b>Configuration</b>: every environment variable, all optional except the Gemini key</summary>
 
 | Variable | Required | Default | Purpose |
 | --- | --- | --- | --- |
@@ -165,7 +188,10 @@ Get a free Gemini key at <https://aistudio.google.com/apikey>. Search needs **no
 | `PUBLIC_URL` | no | Render's own URL, else `http://localhost:PORT` | The site's address, used in links inside emails |
 | `EMAIL_LOG` | no | `false` | Local only: print emails (sign-in links included) to the server log instead of sending them. Never on a deployed server |
 
-### Commands
+</details>
+
+<details>
+<summary><b>Commands</b>: tests, evals, usage stats, re-checks and diagnostics</summary>
 
 | Command | What it does |
 | --- | --- |
@@ -180,13 +206,15 @@ Get a free Gemini key at <https://aistudio.google.com/apikey>. Search needs **no
 | `npm run check:models` | Lists the models your key can call |
 | `npm run probe:search` | Connects to the search server and prints its tools and a sample result |
 
+</details>
+
 **Using a paid key or a stronger model.** The default, `gemini-3.5-flash-lite`, is the fastest option and works on free keys. A stronger model can give fuller answers but is slower: in one test on a free key, `gemini-3.5-flash` took 57 seconds for a search question against 6.8 seconds for the default, and `gemini-3.8-flash` gave no answer within 150 seconds. These were single runs. A paid key has higher limits and may be quicker, which I haven't been able to test. To switch, set `GEMINI_MODEL` and raise `MODEL_TIMEOUT_SECONDS` (see `npm run check:models` for what your key can use).
 
 **Troubleshooting.** If the configured model isn't available for your key, Neko switches to the newest flash-lite model your key can use and logs the switch; to choose one yourself, pick from `npm run check:models` and set `GEMINI_MODEL`. Free-tier rate limits and Google's occasional "high demand" errors are retried automatically and otherwise shown with Google's own reason.
 
 ### Storage and accounts
 
-Everything is stored in **Postgres**: `users`, `conversations`, `messages` and `profile_facts` (schema in [src/db/schema.ts](src/db/schema.ts)). With `DATABASE_URL` set, Neko uses that server. Without it, Neko runs an embedded Postgres ([PGlite](https://pglite.dev), Postgres compiled to WebAssembly) in `data/pglite`, so local use still needs no setup. Both run the same SQL.
+Everything is stored in **Postgres**: `users`, `conversations`, `messages`, `profile_facts`, `message_embeddings`, and the watch tables (schema in [src/db/schema.ts](src/db/schema.ts)). With `DATABASE_URL` set, Neko uses that server. Without it, Neko runs an embedded Postgres ([PGlite](https://pglite.dev), Postgres compiled to WebAssembly) in `data/pglite`, so local use still needs no setup. Both run the same SQL.
 
 There is no sign-up. The first message you send creates an anonymous account and stores its random id in an HttpOnly cookie. An email is optional and only ever added from a link you open (see [Watch](#watch)). Every query filters on that id, so people sharing one server never see each other's chats or profile. Clearing your cookies starts a fresh, empty account.
 
@@ -248,4 +276,4 @@ test/                  unit tests with fake models, a fake search and a fake emb
 
 ## Limits
 
-The eval set is small (about 60 judged items, one made-up user), so one case moves recall by about 4 points. Search turns take roughly 11 to 22 seconds on the free tier. A chat is titled by its first message until you rename it. Accounts are anonymous and tied to one browser unless you add an email. Watches are re-checked about once a week, on the daily run after they fall due, so a change can take up to a day longer to show. See the *Known limits* section of [DESIGN.md](DESIGN.md) for the full list.
+The eval set is small (about 60 judged items, one made-up user), so one case moves recall by about 3 points. Search turns take roughly 11 to 22 seconds on the free tier. A chat is titled by its first message until you rename it. Accounts are anonymous and tied to one browser unless you add an email. Watches are re-checked about once a week, on the daily run after they fall due, so a change can take up to a day longer to show. See the *Known limits* section of [DESIGN.md](DESIGN.md) for the full list.
