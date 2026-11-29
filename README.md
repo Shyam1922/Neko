@@ -102,7 +102,7 @@ The worst failure for an assistant like this is **inventing a past that never ha
 ## How it works
 
 ```mermaid
-flowchart LR
+flowchart TD
   Q[Your message] --> L[Limits + user<br/>code]
   L --> R[Router<br/>1 model call, JSON]
   R -->|chat / research| A[Answer<br/>streamed, up to 2 web searches]
