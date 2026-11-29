@@ -263,6 +263,8 @@ body.page { height: auto; min-height: 100vh; display: grid; place-items: center;
 .link-btn { order: 5; display: none; width: min(680px, calc(100% - 40px)); margin: 6px 0 0; padding: 0; border: 0; background: transparent; color: var(--fg); font-size: 13.5px; text-align: left; text-decoration: underline; text-decoration-color: var(--muted); text-underline-offset: 3px; }
 .link-btn:hover { text-decoration-color: currentColor; }
 #main.empty .link-btn { display: block; }
+#privacy-note { order: 6; display: none; width: min(680px, calc(100% - 40px)); margin: 14px 0 0; color: var(--muted); font-size: 12.5px; line-height: 1.5; }
+#main.empty #privacy-note { display: block; }
 /* "What can Neko do?" in the top bar: a quiet outlined button with a sparkle */
 .pill-btn { flex: none; display: inline-flex; align-items: center; gap: 7px; height: 34px; padding: 0 13px 0 11px; border-radius: var(--rb); border: 1px solid var(--line); background: transparent; color: var(--fg); font-size: 13px; font-weight: 500; white-space: nowrap; }
 .pill-btn svg { color: var(--muted); }
@@ -316,7 +318,7 @@ body.page { height: auto; min-height: 100vh; display: grid; place-items: center;
   #main.empty #landing { margin-top: 84px; }
   #landing h1 { font-size: 32px; }
   #log { padding: 16px 14px 12px; }
-  #form, #main.empty #form, #landing, #starters, #status-line, .link-btn { width: calc(100% - 28px); }
+  #form, #main.empty #form, #landing, #starters, #status-line, .link-btn, #privacy-note { width: calc(100% - 28px); }
   .card { padding: 14px 16px; }
   .msg.user .bubble { max-width: 88%; }
   .watch-btn, .quiet-btn, .email-row input, .email-row button { min-height: 44px; }

@@ -224,7 +224,21 @@ In the sidebar, hover a chat to **rename** or **delete** it. Deleting a chat rem
 
 **Docker, locally.** `docker compose up --build` runs Neko with a Postgres server (with pgvector) on <http://localhost:3000>. It reads your key from `.env`.
 
-**Render (free).** The repo includes a blueprint, [render.yaml](render.yaml). In Render, choose **New → Blueprint**, pick this repository and paste your Gemini key when asked. Render builds the Dockerfile, creates a Postgres database and wires `DATABASE_URL`, and checks `/healthz`. Free web services sleep when idle, so the first visit after a quiet spell takes about a minute. A free Render database expires after 30 days; for a longer-lived demo, point `DATABASE_URL` at a free [Neon](https://neon.tech) database instead (add `?sslmode=require`).
+**Render app + Neon database (free, data kept).** A free Render Postgres is deleted 30 days after it is created (plus a 14-day grace period), so the database lives on [Neon](https://neon.com) instead: its free plan is permanent, includes pgvector, and pauses compute when idle rather than deleting data.
+
+1. On Neon, create a project and copy its connection string. It looks like `postgresql://user:pass@ep-xxx.neon.tech/neondb?sslmode=require`. Keep `sslmode=require`.
+2. In Render, choose **New → Blueprint** and pick this repository ([render.yaml](render.yaml)). Paste your Gemini key and the Neon string as `DATABASE_URL` when asked. For an existing service, set `DATABASE_URL` under **Environment** instead.
+3. Neko creates its tables (and the `vector` extension) on first start.
+
+Render builds the Dockerfile and checks `/healthz`. Free web services sleep when idle, so the first visit after a quiet spell takes about a minute; Neon wakes in about a second.
+
+**Moving existing data off Render.** Before the Render database expires, copy it into the new, still-empty Neon database (before Neko first starts against it) with Docker, so no local Postgres is needed. Use Render's *External* connection string:
+
+```bash
+docker run --rm -e FROM='<render external url>' -e TO='<neon url>' postgres:17 sh -c 'pg_dump --no-owner --no-acl "$FROM" | psql "$TO"'
+```
+
+Then point the service's `DATABASE_URL` at Neon and delete the Render database.
 
 **Protecting the key.** A public demo spends your Gemini quota, so the limits in the table above are on by default. Someone over a limit gets a plain message saying how long to wait, not an error. Request bodies are capped at 100 KB and messages at 8,000 characters.
 

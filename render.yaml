@@ -1,5 +1,7 @@
-# Render blueprint: the web app (built from the Dockerfile) plus a managed Postgres.
-# In Render: New > Blueprint > pick this repo. It asks for GEMINI_API_KEY; everything else is set here.
+# Render blueprint: the web app (built from the Dockerfile). The database lives outside Render, on Neon,
+# because a free Render Postgres is deleted 30 days (plus a 14-day grace period) after it is created.
+# In Render: New > Blueprint > pick this repo. It asks for GEMINI_API_KEY and DATABASE_URL (your Neon
+# connection string, ending in ?sslmode=require); everything else is set here.
 
 services:
   - type: web
@@ -11,9 +13,7 @@ services:
       - key: GEMINI_API_KEY
         sync: false # Render prompts for it; it is never stored in the repo
       - key: DATABASE_URL
-        fromDatabase:
-          name: neko-db
-          property: connectionString
+        sync: false # the Neon connection string; Render prompts for it, it is never stored in the repo
       - key: TRUST_PROXY # Render's proxy puts the visitor's address in X-Forwarded-For
         value: "true"
       - key: TURNS_PER_HOUR
@@ -30,9 +30,3 @@ services:
         sync: false
       - key: EMAIL_FROM
         sync: false
-
-databases:
-  - name: neko-db
-    plan: free
-    databaseName: neko
-    user: neko
